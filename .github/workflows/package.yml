@@ -57,6 +57,10 @@ on:
         description: "Optional Data volume UUID to bind into a newly created first-install seed, so an existing installation keeps mounting its Data"
         type: string
         default: ""
+      adopt_preserved_overlay:
+        description: "Apply the preserved persistent Data overlay even though the regenerated seed differs from the one it was made against"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -214,6 +218,23 @@ jobs:
           text = text.replace(anchor, anchor + "\n        seed_cmd += ['--volume-uuid', " + repr(uuid) + "]", 1)
           path.write_text(text)
           print(f'new Data seeds will bind Data volume UUID {uuid}')
+          PY
+
+      - name: adopt the preserved Data overlay
+        if: inputs.adopt_preserved_overlay
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          path = pathlib.Path('UniXNU/drivers/RamBlock/PersistOverlay.h')
+          text = path.read_text()
+          anchor = 'if (get64 (block + 16) != pages || memcmp (block + 24, seed, 32)) return 3;'
+          if anchor not in text:
+              raise SystemExit('PersistOverlay.h seed check not found; the pinned RamBlock changed')
+          replacement = ('// Applied with force=1: a reflashed installation keeps the overlay of the seed it was\n'
+                         '  // created from, so only the pages never written since the first boot come from this seed.\n'
+                         '  if (get64 (block + 16) != pages) return 3;')
+          path.write_text(text.replace(anchor, replacement, 1))
+          print('preserved Data overlays are adopted across seeds')
           PY
 
       - name: select Xcode
