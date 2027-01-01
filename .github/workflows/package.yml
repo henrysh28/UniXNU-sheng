@@ -53,6 +53,10 @@ on:
         description: "Required SHA-256 when data_seed_url is supplied"
         type: string
         default: ""
+      data_volume_uuid:
+        description: "Optional Data volume UUID to bind into a newly created first-install seed, so an existing installation keeps mounting its Data"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -189,6 +193,28 @@ jobs:
           ref: ${{ steps.refs.outputs.uefi_ref }}
           path: uefi-sheng
           submodules: false
+
+      - name: bind preserved Data volume UUID
+        if: inputs.data_volume_uuid != ''
+        env:
+          DATA_VOLUME_UUID: ${{ inputs.data_volume_uuid }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+          uuid = os.environ['DATA_VOLUME_UUID'].strip().upper()
+          if not re.fullmatch(r'[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}', uuid):
+              raise SystemExit(f'data_volume_uuid must be an APFS volume UUID, got {uuid!r}')
+          path = pathlib.Path('UniXNU/scripts/unixnu/runtime.py')
+          text = path.read_text()
+          anchor = "        seed_cmd = [sys.executable, ctx.tree / seed_tool, os_image, seed, '--gib', str(data_gib)]"
+          if anchor not in text:
+              raise SystemExit('runtime.py seed command not found; the pinned UniXNU changed')
+          text = text.replace(anchor, anchor + "\n        seed_cmd += ['--volume-uuid', " + repr(uuid) + "]", 1)
+          path.write_text(text)
+          print(f'new Data seeds will bind Data volume UUID {uuid}')
+          PY
 
       - name: select Xcode
         run: |
@@ -336,6 +362,7 @@ jobs:
           PAGE_SIZE: ${{ steps.refs.outputs.effective_page }}
           RAM_TARGET: ${{ inputs.ram }}
           USES_SEED: ${{ steps.refs.outputs.uses_seed }}
+          UNIXNU_DATA_VOLUME_UUID: ${{ inputs.data_volume_uuid }}
         run: |
           if [ -z "$UNIXNU_LAB_PASSWORD" ]; then
             export UNIXNU_LAB_PASSWORD="password"
