@@ -230,8 +230,8 @@ jobs:
           anchor = 'if (get64 (block + 16) != pages || memcmp (block + 24, seed, 32)) return 3;'
           if anchor not in text:
               raise SystemExit('PersistOverlay.h seed check not found; the pinned RamBlock changed')
-          replacement = ('// Applied with force=1: a reflashed installation keeps the overlay of the seed it was\n'
-                         '  // created from, so only the pages never written since the first boot come from this seed.\n'
+          replacement = ('// sheng upgrade: keep the overlay of the seed this installation was created from,\n'
+                         '  // so only pages never written since the first boot come from this seed.\n'
                          '  if (get64 (block + 16) != pages) return 3;')
           path.write_text(text.replace(anchor, replacement, 1))
           print('preserved Data overlays are adopted across seeds')
